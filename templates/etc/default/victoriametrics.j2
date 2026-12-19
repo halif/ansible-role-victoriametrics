@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# Set the command-line arguments to pass to the server.
+# Command-line arguments passed to VictoriaMetrics.
 ARGS="-httpListenAddr={{ victoriametrics_http_address }}:{{ victoriametrics_http_port }} \
       -retentionPeriod={{ victoriametrics_retention_period }} \
       -storageDataPath={{ victoriametrics_storage_dir }} \
