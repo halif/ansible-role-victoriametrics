@@ -3,40 +3,74 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, dev]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   lint:
+    name: Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.13"
 
       - name: Install lint tools
-        run: pip install ansible-lint yamllint
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ansible-lint yamllint
 
       - name: Run yamllint
         run: yamllint -c .config/yamllint.yml .
 
       - name: Run ansible-lint
-        run: ansible-lint  # сам найдёт .config/ansible-lint.yml
+        run: ansible-lint
 
   molecule:
+    name: Molecule (${{ matrix.distro }})
     needs: lint
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: Ubuntu 22.04
+            platform: ubuntu2204-victoriametrics
+            image: geerlingguy/docker-ubuntu2204-ansible:latest
+            init: /sbin/init
+          - distro: Rocky Linux 9
+            platform: rockylinux9-victoriametrics
+            image: geerlingguy/docker-rockylinux9-ansible:latest
+            init: /usr/sbin/init
+    env:
+      VM_TEST_PLATFORM: ${{ matrix.platform }}
+      VM_TEST_IMAGE: ${{ matrix.image }}
+      VM_TEST_INIT: ${{ matrix.init }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.13"
 
-      - name: Install dependencies
-        run: pip install ansible molecule "molecule-plugins[docker]" docker
+      - name: Install Molecule dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ansible molecule "molecule-plugins[docker]" docker
 
-      - name: Run molecule test
+      - name: Show Docker environment
+        run: docker info
+
+      - name: Run Molecule scenario
         run: molecule test
