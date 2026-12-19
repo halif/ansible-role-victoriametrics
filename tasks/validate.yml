@@ -1,0 +1,34 @@
+---
+- name: Validate required Ansible facts
+  ansible.builtin.assert:
+    that:
+      - ansible_architecture is defined
+    fail_msg: >-
+      Ansible facts are required by this role. Enable gather_facts in the play
+      or run ansible.builtin.setup before including the role.
+
+- name: Validate VictoriaMetrics settings
+  ansible.builtin.assert:
+    that:
+      - victoriametrics_version is match('^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$')
+      - victoriametrics_architecture in ['amd64', 'arm64']
+      - victoriametrics_url is match('^https://')
+      - victoriametrics_http_port | int >= 1
+      - victoriametrics_http_port | int <= 65535
+      - victoriametrics_retention_period | string | length > 0
+      - victoriametrics_selfscrape_interval | string | length > 0
+      - victoriametrics_memory_allowed_percent | int >= 1
+      - victoriametrics_memory_allowed_percent | int <= 100
+      - victoriametrics_storage_dir is match('^/')
+      - victoriametrics_install_dir is match('^/')
+      - victoriametrics_storage_dir != victoriametrics_install_dir
+      - victoriametrics_download_dir is match('^/')
+      - victoriametrics_health_check_host | string | length > 0
+      - victoriametrics_checksum == '' or victoriametrics_checksum is match('^(sha1|sha224|sha256|sha384|sha512):[0-9a-fA-F]+$')
+      - victoriametrics_storage_dir is not search('\s')
+      - victoriametrics_install_dir is not search('\s')
+    fail_msg: >-
+      Invalid VictoriaMetrics configuration. Check version, architecture,
+      HTTP port, retention, memory percentage, absolute paths and checksum.
+      Storage and installation paths must not contain whitespace because
+      the systemd EnvironmentFile passes command-line arguments as words.

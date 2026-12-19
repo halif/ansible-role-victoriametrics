@@ -1,9 +1,12 @@
 ---
+- name: Validate VictoriaMetrics role configuration
+  ansible.builtin.import_tasks: validate.yml
+
 - name: Include service user setup
-  ansible.builtin.include_tasks: user.yml
+  ansible.builtin.import_tasks: user.yml
 
 - name: Include VictoriaMetrics installation
-  ansible.builtin.include_tasks: install.yml
+  ansible.builtin.import_tasks: install.yml
 
 - name: Include VictoriaMetrics configuration
-  ansible.builtin.include_tasks: configure.yml
+  ansible.builtin.import_tasks: configure.yml

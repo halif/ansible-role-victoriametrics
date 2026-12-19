@@ -15,13 +15,18 @@
     create_home: false
     state: present
 
-- name: Create directories for install and storage
+- name: Create VictoriaMetrics storage directory
   ansible.builtin.file:
+    path: "{{ victoriametrics_storage_dir }}"
     state: directory
-    path: "{{ item }}"
     owner: "{{ victoriametrics_system_username }}"
     group: "{{ victoriametrics_system_groupname }}"
-    mode: '0750'
-  loop:
-    - "{{ victoriametrics_storage_dir }}"
-    - "{{ victoriametrics_install_dir }}"
+    mode: "0750"
+
+- name: Create VictoriaMetrics installation directory
+  ansible.builtin.file:
+    path: "{{ victoriametrics_install_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
