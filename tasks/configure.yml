@@ -5,22 +5,20 @@
     dest: /etc/default/victoriametrics
     owner: root
     group: root
-    mode: '0644'
-  notify: Restart victoriametrics
+    mode: "0644"
+  notify: Restart VictoriaMetrics
 
-# ВАЖНО: в оригинальной роли этот таск не имел notify — смена самого
-# systemd-юнита (например, WorkingDirectory или User) не приводила к
-# перезапуску сервиса, и правки молча не применялись бы до ручного
-# рестарта или перезагрузки. force: true из оригинала убран — это
-# поведение template-модуля уже по умолчанию.
 - name: Configure VictoriaMetrics systemd unit
   ansible.builtin.template:
     src: etc/systemd/system/victoriametrics.service.j2
     dest: /etc/systemd/system/victoriametrics.service
     owner: root
     group: root
-    mode: '0644'
-  notify: Restart victoriametrics
+    mode: "0644"
+  notify: Restart VictoriaMetrics
+
+- name: Apply pending VictoriaMetrics service changes
+  ansible.builtin.meta: flush_handlers
 
 - name: Ensure VictoriaMetrics service is started and enabled
   ansible.builtin.systemd:
@@ -29,8 +27,22 @@
     enabled: true
     state: started
 
-- name: Wait for VictoriaMetrics to accept connections on port {{ victoriametrics_http_port }}
+- name: Wait for VictoriaMetrics to accept connections
   ansible.builtin.wait_for:
-    host: 127.0.0.1
+    host: "{{ victoriametrics_health_check_host }}"
     port: "{{ victoriametrics_http_port }}"
-    timeout: 30
+    state: started
+    timeout: 60
+
+- name: Verify that the VictoriaMetrics health endpoint responds
+  ansible.builtin.uri:
+    url: "http://{{ victoriametrics_health_check_host }}:{{ victoriametrics_http_port }}/health"
+    method: GET
+    status_code: 200
+    timeout: 5
+    return_content: false
+  register: _victoriametrics_health
+  retries: 12
+  delay: 5
+  until: _victoriametrics_health.status | default(0) == 200
+  changed_when: false

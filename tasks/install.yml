@@ -1,22 +1,79 @@
 ---
-# Оригинальная роль скачивала и распаковывала архив напрямую из URL
-# через unarchive (remote_src: true с src=URL) — рабочий, но не самый
-# идемпотентный путь: скачивание происходит заново при каждом
-# прогоне, даже если версия не менялась. Разделяем на два шага:
-# get_url (умеет не перекачивать неизменившийся файл) и unarchive уже
-# из локального файла.
+- name: Create VictoriaMetrics download directory
+  ansible.builtin.file:
+    path: "{{ victoriametrics_download_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Download VictoriaMetrics archive
   ansible.builtin.get_url:
     url: "{{ victoriametrics_url }}"
-    dest: "/tmp/victoria-metrics-v{{ victoriametrics_version }}.tar.gz"
-    mode: '0644'
-  register: _victoriametrics_download
+    dest: "{{ victoriametrics_archive }}"
+    checksum: "{{ victoriametrics_checksum | default(omit, true) }}"
+    owner: root
+    group: root
+    mode: "0644"
+    force: false
+    timeout: 60
+  register: _victoriametrics_archive_download
+
+- name: Check whether the VictoriaMetrics binary exists
+  ansible.builtin.stat:
+    path: "{{ victoriametrics_binary_path }}"
+  register: _victoriametrics_binary
+
+- name: Check whether the installed-version marker exists
+  ansible.builtin.stat:
+    path: "{{ victoriametrics_version_file }}"
+  register: _victoriametrics_version_file_stat
+
+- name: Read the installed-version marker
+  ansible.builtin.slurp:
+    src: "{{ victoriametrics_version_file }}"
+  register: _victoriametrics_version_file_content
+  when: _victoriametrics_version_file_stat.stat.exists
+
+- name: Determine whether VictoriaMetrics must be extracted
+  ansible.builtin.set_fact:
+    _victoriametrics_current_version: >-
+      {{ _victoriametrics_version_file_content.content | default('') | b64decode | trim }}
+    _victoriametrics_install_required: >-
+      {{
+        _victoriametrics_archive_download.changed
+        or not _victoriametrics_binary.stat.exists
+        or not _victoriametrics_version_file_stat.stat.exists
+        or (
+          (_victoriametrics_version_file_content.content | default('') | b64decode | trim)
+          != victoriametrics_installed_version
+        )
+      }}
 
 - name: Extract VictoriaMetrics archive
   ansible.builtin.unarchive:
-    src: "/tmp/victoria-metrics-v{{ victoriametrics_version }}.tar.gz"
+    src: "{{ victoriametrics_archive }}"
     dest: "{{ victoriametrics_install_dir }}"
     remote_src: true
-    owner: "{{ victoriametrics_system_username }}"
-    group: "{{ victoriametrics_system_groupname }}"
-  notify: Restart victoriametrics
+    owner: root
+    group: root
+  when: _victoriametrics_install_required | bool
+  notify: Restart VictoriaMetrics
+
+- name: Ensure the VictoriaMetrics binary has secure ownership and permissions
+  ansible.builtin.file:
+    path: "{{ victoriametrics_binary_path }}"
+    state: file
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart VictoriaMetrics
+
+- name: Record the installed VictoriaMetrics version
+  ansible.builtin.copy:
+    content: "{{ victoriametrics_installed_version }}\n"
+    dest: "{{ victoriametrics_version_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: _victoriametrics_install_required | bool
