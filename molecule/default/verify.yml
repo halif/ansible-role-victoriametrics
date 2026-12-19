@@ -1,27 +1,108 @@
 ---
-- name: Verify
+- name: Verify VictoriaMetrics installation and runtime properties
   hosts: all
   become: true
   tasks:
-    - name: Check that the victoriametrics service is active
-      ansible.builtin.systemd:
-        name: victoriametrics
-      register: _victoriametrics_service
-      until: _victoriametrics_service.status.ActiveState == 'active'
-      retries: 12
-      delay: 5
+    - name: Check that the VictoriaMetrics service is active
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - is-active
+          - victoriametrics
+      register: _victoriametrics_service_state
+      changed_when: false
+      failed_when: _victoriametrics_service_state.stdout | trim != 'active'
 
-    - name: Verify VictoriaMetrics is listening on port 8428
+    - name: Verify VictoriaMetrics is listening on the configured test port
       ansible.builtin.wait_for:
         host: 127.0.0.1
-        port: 8428
+        port: "{{ victoriametrics_http_port }}"
+        state: started
         timeout: 30
 
     - name: Verify VictoriaMetrics health endpoint responds
       ansible.builtin.uri:
-        url: "http://127.0.0.1:8428/health"
+        url: "http://127.0.0.1:{{ victoriametrics_http_port }}/health"
+        method: GET
         status_code: 200
+        timeout: 5
       register: _victoriametrics_health
       retries: 6
       delay: 5
-      until: _victoriametrics_health.status == 200
+      until: _victoriametrics_health.status | default(0) == 200
+
+    - name: Check the configured storage directory
+      ansible.builtin.stat:
+        path: "{{ victoriametrics_storage_dir }}"
+      register: _victoriametrics_storage
+
+    - name: Verify storage directory ownership and permissions
+      ansible.builtin.assert:
+        that:
+          - _victoriametrics_storage.stat.exists
+          - _victoriametrics_storage.stat.isdir
+          - _victoriametrics_storage.stat.pw_name == 'victoriametrics'
+          - _victoriametrics_storage.stat.gr_name == 'victoriametrics'
+          - _victoriametrics_storage.stat.mode == '0750'
+        fail_msg: >-
+          The configured storage directory must exist and be owned by
+          victoriametrics:victoriametrics with mode 0750.
+
+    - name: Check the installed VictoriaMetrics binary
+      ansible.builtin.stat:
+        path: /opt/victoriametrics/victoria-metrics-prod
+      register: _victoriametrics_binary
+
+    - name: Verify binary ownership and permissions
+      ansible.builtin.assert:
+        that:
+          - _victoriametrics_binary.stat.exists
+          - _victoriametrics_binary.stat.isreg
+          - _victoriametrics_binary.stat.pw_name == 'root'
+          - _victoriametrics_binary.stat.gr_name == 'root'
+          - _victoriametrics_binary.stat.executable
+        fail_msg: >-
+          The VictoriaMetrics executable must be a root-owned executable file.
+
+    - name: Read the installed version marker
+      ansible.builtin.slurp:
+        src: /opt/victoriametrics/.victoriametrics-version
+      register: _victoriametrics_version_marker
+
+    - name: Verify the installed version marker is valid
+      ansible.builtin.assert:
+        that:
+          - >-
+            (_victoriametrics_version_marker.content | b64decode | trim)
+            is match('^[0-9]+\.[0-9]+\.[0-9]+:(amd64|arm64)$')
+        fail_msg: The installed version marker is missing or malformed.
+
+    - name: Get the VictoriaMetrics systemd main PID
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - show
+          - --property=MainPID
+          - --value
+          - victoriametrics
+      register: _victoriametrics_main_pid
+      changed_when: false
+      failed_when: _victoriametrics_main_pid.stdout | int <= 0
+
+    - name: Get the operating-system user running VictoriaMetrics
+      ansible.builtin.command:
+        argv:
+          - ps
+          - -o
+          - user=
+          - -p
+          - "{{ _victoriametrics_main_pid.stdout | trim }}"
+      register: _victoriametrics_process_user
+      changed_when: false
+
+    - name: Verify VictoriaMetrics does not run as root
+      ansible.builtin.assert:
+        that:
+          - _victoriametrics_process_user.stdout | trim == 'victoriametrics'
+        fail_msg: >-
+          VictoriaMetrics must run as the unprivileged victoriametrics service user.
