@@ -1,7 +1,7 @@
 [Unit]
 Description=VictoriaMetrics time series database
-Requires=network.target
-After=network.target
+Wants=network-online.target
+After=network-online.target
 
 [Service]
 Type=simple
@@ -9,10 +9,24 @@ WorkingDirectory={{ victoriametrics_install_dir }}
 User={{ victoriametrics_system_username }}
 Group={{ victoriametrics_system_groupname }}
 EnvironmentFile=/etc/default/victoriametrics
-ExecStart={{ victoriametrics_install_dir }}/victoria-metrics-prod $ARGS
-RestartSec=10
+ExecStart={{ victoriametrics_binary_path }} $ARGS
 Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=60s
 LimitNOFILE=65536
+UMask=0027
+
+# systemd hardening. The storage directory is the only persistent writable path.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths={{ victoriametrics_storage_dir }}
 
 [Install]
 WantedBy=multi-user.target

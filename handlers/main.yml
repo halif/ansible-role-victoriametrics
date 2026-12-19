@@ -1,5 +1,6 @@
 ---
-- name: Restart victoriametrics
+- name: Restart VictoriaMetrics
   ansible.builtin.systemd:
     name: victoriametrics
+    daemon_reload: true
     state: restarted

@@ -1,28 +1,43 @@
 ---
-# VictoriaMetrics выпускает релизы очень часто (примерно раз в неделю).
-# Версия ниже была актуальной на момент написания роли — периодически
-# сверяйте с https://github.com/VictoriaMetrics/VictoriaMetrics/releases
-victoriametrics_version: "1.151.0"
+# VictoriaMetrics releases: https://github.com/VictoriaMetrics/VictoriaMetrics/releases
+# Keep the version without the leading "v".
+victoriametrics_version: "1.158.0"
 
-# Формат имени файла в релизах менялся (см. CHANGELOG проекта, "Update
-# note 5") — текущая схема: victoria-metrics-linux-amd64-vX.Y.Z.tar.gz
-victoriametrics_url: "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v{{ victoriametrics_version }}/victoria-metrics-linux-amd64-v{{ victoriametrics_version }}.tar.gz"
+# Official release archives are published for amd64 and arm64.
+victoriametrics_architecture_map:
+  x86_64: amd64
+  aarch64: arm64
+victoriametrics_architecture: "{{ victoriametrics_architecture_map.get(ansible_architecture | default(''), 'unsupported') }}"
+
+victoriametrics_release_tag: "v{{ victoriametrics_version }}"
+victoriametrics_url: >-
+  https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/{{ victoriametrics_release_tag }}/victoria-metrics-linux-{{ victoriametrics_architecture }}-{{ victoriametrics_release_tag }}.tar.gz
+
+# Optional checksum in get_url format, e.g. "sha256:<64-hex-character-digest>".
+# Obtain it from the matching *_checksums.txt file attached to the official release.
+victoriametrics_checksum: ""
+
+victoriametrics_download_dir: "/var/cache/victoriametrics"
+victoriametrics_archive: >-
+  {{ victoriametrics_download_dir }}/victoria-metrics-linux-{{ victoriametrics_architecture }}-{{ victoriametrics_release_tag }}.tar.gz
 
 victoriametrics_storage_dir: "/var/lib/victoriametrics"
 victoriametrics_install_dir: "/opt/victoriametrics"
+victoriametrics_binary_path: "{{ victoriametrics_install_dir }}/victoria-metrics-prod"
+victoriametrics_version_file: "{{ victoriametrics_install_dir }}/.victoriametrics-version"
+victoriametrics_installed_version: "{{ victoriametrics_version }}:{{ victoriametrics_architecture }}"
 
 victoriametrics_system_username: "victoriametrics"
 victoriametrics_system_groupname: "victoriametrics"
 
-# Пусто = слушать на всех интерфейсах (штатное поведение самого
-# VictoriaMetrics, см. документацию по -httpListenAddr). Задайте
-# конкретный IP, если нужно ограничить прослушивание одним интерфейсом.
+# Empty address means listen on all interfaces (":8428").
 victoriametrics_http_address: ""
 victoriametrics_http_port: "8428"
+victoriametrics_health_check_host: >-
+  {{ '127.0.0.1' if victoriametrics_http_address in ['', '0.0.0.0'] else victoriametrics_http_address }}
 
-# Время хранения метрик в месяцах (штатный формат -retentionPeriod:
-# число без суффикса — это месяцы, см. документацию проекта).
+# A bare number is interpreted by VictoriaMetrics as months.
 victoriametrics_retention_period: 12
 victoriametrics_selfscrape_interval: "10s"
-
+# Kept at the role's existing value for backwards compatibility.
 victoriametrics_memory_allowed_percent: 5
