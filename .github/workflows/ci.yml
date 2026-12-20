@@ -3,17 +3,26 @@ name: CI
 
 on:
   push:
-    branches: [main, master, dev, feature/molecule-extended-tests]
+    branches:
+      - main
+      - master
+      - feature/platform-matrix-arm64
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     name: Lint
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -37,24 +46,49 @@ jobs:
   molecule:
     name: Molecule (${{ matrix.distro }})
     needs: lint
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
         include:
           - distro: Ubuntu 22.04
             platform: ubuntu2204-victoriametrics
             image: geerlingguy/docker-ubuntu2204-ansible:latest
             init: /sbin/init
+
+          - distro: Ubuntu 24.04
+            platform: ubuntu2404-victoriametrics
+            image: geerlingguy/docker-ubuntu2404-ansible:latest
+            init: /sbin/init
+
+          - distro: Debian 13
+            platform: debian13-victoriametrics
+            image: geerlingguy/docker-debian13-ansible:latest
+            init: /sbin/init
+
+          - distro: Debian 12
+            platform: debian12-victoriametrics
+            image: geerlingguy/docker-debian12-ansible:latest
+            init: /sbin/init
+
+          - distro: Rocky Linux 8
+            platform: rockylinux8-victoriametrics
+            image: geerlingguy/docker-rockylinux8-ansible:latest
+            init: /usr/sbin/init
+
           - distro: Rocky Linux 9
             platform: rockylinux9-victoriametrics
             image: geerlingguy/docker-rockylinux9-ansible:latest
             init: /usr/sbin/init
+
     env:
       VM_TEST_PLATFORM: ${{ matrix.platform }}
       VM_TEST_IMAGE: ${{ matrix.image }}
       VM_TEST_INIT: ${{ matrix.init }}
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -69,8 +103,45 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ansible molecule "molecule-plugins[docker]" docker
 
-      - name: Show Docker environment
-        run: docker info
+      - name: Show test platform and Docker environment
+        run: |
+          echo "Platform: ${VM_TEST_PLATFORM}"
+          echo "Image: ${VM_TEST_IMAGE}"
+          docker info
 
       - name: Run Molecule scenario
+        run: molecule test
+
+  molecule-arm64:
+    name: Molecule (Debian 12 / ARM64)
+    needs: lint
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+
+    env:
+      VM_TEST_PLATFORM: debian12-arm64-victoriametrics
+      VM_TEST_IMAGE: geerlingguy/docker-debian12-ansible:latest
+      VM_TEST_INIT: /sbin/init
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Verify native ARM64 runner
+        run: |
+          test "$(uname -m)" = "aarch64"
+          uname -a
+          docker info
+
+      - name: Install Molecule dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ansible molecule "molecule-plugins[docker]" docker
+
+      - name: Run Molecule scenario on native ARM64
         run: molecule test
