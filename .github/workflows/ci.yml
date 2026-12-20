@@ -64,9 +64,9 @@ jobs:
             image: geerlingguy/docker-ubuntu2404-ansible:latest
             init: /sbin/init
 
-          - distro: Debian 11
-            platform: debian11-victoriametrics
-            image: geerlingguy/docker-debian11-ansible:latest
+          - distro: Debian 13
+            platform: debian13-victoriametrics
+            image: geerlingguy/docker-debian13-ansible:latest
             init: /sbin/init
 
           - distro: Debian 12

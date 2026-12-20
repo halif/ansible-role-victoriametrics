@@ -15,8 +15,8 @@ galaxy_info:
         - noble   # 24.04
     - name: Debian
       versions:
-        - bullseye  # 11
         - bookworm  # 12
+        - trixie    # 13
     - name: EL
       versions:
         - "8"
