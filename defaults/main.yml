@@ -7,7 +7,8 @@ victoriametrics_version: "1.158.0"
 victoriametrics_architecture_map:
   x86_64: amd64
   aarch64: arm64
-victoriametrics_architecture: "{{ victoriametrics_architecture_map.get(ansible_architecture | default(''), 'unsupported') }}"
+victoriametrics_architecture: >-
+  {{ victoriametrics_architecture_map.get(ansible_facts['architecture'] | default(''), 'unsupported') }}
 
 victoriametrics_release_tag: "v{{ victoriametrics_version }}"
 victoriametrics_url: >-

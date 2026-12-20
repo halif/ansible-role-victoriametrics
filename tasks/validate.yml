@@ -2,10 +2,11 @@
 - name: Validate required Ansible facts
   ansible.builtin.assert:
     that:
-      - ansible_architecture is defined
+      - (ansible_facts | default({})).get('architecture', '') | length > 0
     fail_msg: >-
-      Ansible facts are required by this role. Enable gather_facts in the play
-      or run ansible.builtin.setup before including the role.
+      Ansible hardware architecture facts are required.
+      Enable gather_facts in the play or run ansible.builtin.setup
+      before including the role.
 
 - name: Validate VictoriaMetrics settings
   ansible.builtin.assert:

@@ -3,6 +3,11 @@
   hosts: all
   become: true
   tasks:
+    - name: Load role defaults for version marker verification
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../../defaults/main.yml"
+        name: _victoriametrics_role_defaults
+
     - name: Check that the VictoriaMetrics service is active
       ansible.builtin.command:
         argv:
@@ -74,8 +79,11 @@
         that:
           - >-
             (_victoriametrics_version_marker.content | b64decode | trim)
-            == victoriametrics_version ~ ':' ~
-            ('arm64' if ansible_architecture == 'aarch64' else 'amd64')
+            ==
+            _victoriametrics_role_defaults.victoriametrics_version ~ ':' ~
+            _victoriametrics_role_defaults.victoriametrics_architecture_map.get(
+              ansible_facts['architecture'], 'unsupported'
+            )
         fail_msg: >-
           The installed-version marker must match the configured release and
           the architecture of the Molecule container.
