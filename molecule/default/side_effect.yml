@@ -1,0 +1,94 @@
+---
+- name: Exercise configuration changes and version rollback
+  hosts: all
+  become: true
+  tasks:
+    - name: Save the initially installed version marker
+      ansible.builtin.slurp:
+        src: /opt/victoriametrics/.victoriametrics-version
+      register: _victoriametrics_initial_marker
+
+    - name: Save the initially configured HTTP port
+      ansible.builtin.set_fact:
+        _victoriametrics_original_http_port: "{{ victoriametrics_http_port }}"
+
+    - name: Reconfigure VictoriaMetrics to use the alternate HTTP port
+      ansible.builtin.include_role:
+        name: halif.victoriametrics
+      vars:
+        victoriametrics_http_port: "{{ victoriametrics_test_alternate_http_port }}"
+
+    - name: Verify the alternate HTTP port is responding
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ victoriametrics_test_alternate_http_port }}/health"
+        method: GET
+        status_code: 200
+        timeout: 5
+      register: _victoriametrics_alternate_health
+      retries: 12
+      delay: 5
+      until: _victoriametrics_alternate_health.status | default(0) == 200
+
+    - name: Restore the original HTTP port
+      ansible.builtin.include_role:
+        name: halif.victoriametrics
+      vars:
+        victoriametrics_http_port: "{{ _victoriametrics_original_http_port }}"
+
+    - name: Verify the original HTTP port is responding again
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ _victoriametrics_original_http_port }}/health"
+        method: GET
+        status_code: 200
+        timeout: 5
+      register: _victoriametrics_restored_health
+      retries: 12
+      delay: 5
+      until: _victoriametrics_restored_health.status | default(0) == 200
+
+    - name: Verify the alternate HTTP port is no longer listening
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ victoriametrics_test_alternate_http_port }}"
+        state: stopped
+        timeout: 10
+
+    - name: Determine the release architecture used by the role
+      ansible.builtin.set_fact:
+        _victoriametrics_test_architecture: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}"
+
+    - name: Roll back VictoriaMetrics to the previous upstream release
+      ansible.builtin.include_role:
+        name: halif.victoriametrics
+      vars:
+        victoriametrics_version: "{{ victoriametrics_test_previous_version }}"
+
+    - name: Read the version marker after rollback
+      ansible.builtin.slurp:
+        src: /opt/victoriametrics/.victoriametrics-version
+      register: _victoriametrics_rollback_marker
+
+    - name: Verify that the previous release was installed
+      ansible.builtin.assert:
+        that:
+          - >-
+            (_victoriametrics_rollback_marker.content | b64decode | trim)
+            == victoriametrics_test_previous_version ~ ':' ~ _victoriametrics_test_architecture
+        fail_msg: >-
+          The version marker does not contain the expected rollback version and architecture.
+
+    - name: Upgrade VictoriaMetrics back to the role's configured default version
+      ansible.builtin.include_role:
+        name: halif.victoriametrics
+
+    - name: Read the version marker after restoring the default version
+      ansible.builtin.slurp:
+        src: /opt/victoriametrics/.victoriametrics-version
+      register: _victoriametrics_restored_marker
+
+    - name: Verify that the original release was restored
+      ansible.builtin.assert:
+        that:
+          - _victoriametrics_restored_marker.content == _victoriametrics_initial_marker.content
+        fail_msg: >-
+          VictoriaMetrics was not restored to the version that was installed before the rollback test.

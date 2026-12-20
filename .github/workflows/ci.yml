@@ -3,7 +3,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master, dev]
+    branches: [main, master, dev, feature/molecule-extended-tests]
   pull_request:
 
 permissions:
