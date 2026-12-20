@@ -56,7 +56,7 @@
     - name: Determine the release architecture used by the role
       ansible.builtin.set_fact:
         _victoriametrics_test_architecture: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
-  
+
     - name: Roll back VictoriaMetrics to the previous upstream release
       ansible.builtin.include_role:
         name: halif.victoriametrics
