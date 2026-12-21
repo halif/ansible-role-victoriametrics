@@ -7,15 +7,13 @@ victoriametrics_version: "1.158.0"
 victoriametrics_architecture_map:
   x86_64: amd64
   aarch64: arm64
-victoriametrics_architecture: >-
-  {{ victoriametrics_architecture_map.get(ansible_facts['architecture'] | default(''), 'unsupported') }}
+victoriametrics_architecture: "{{ victoriametrics_architecture_map.get(ansible_facts['architecture'] | default(''), 'unsupported') }}"
 
 victoriametrics_release_tag: "v{{ victoriametrics_version }}"
 victoriametrics_url: >-
   https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/{{ victoriametrics_release_tag }}/victoria-metrics-linux-{{ victoriametrics_architecture }}-{{ victoriametrics_release_tag }}.tar.gz
 
 # Optional checksum in get_url format, e.g. "sha256:<64-hex-character-digest>".
-# Obtain it from the matching *_checksums.txt file attached to the official release.
 victoriametrics_checksum: ""
 
 victoriametrics_download_dir: "/var/cache/victoriametrics"
@@ -37,8 +35,41 @@ victoriametrics_http_port: "8428"
 victoriametrics_health_check_host: >-
   {{ '127.0.0.1' if victoriametrics_http_address in ['', '0.0.0.0'] else victoriametrics_http_address }}
 
-# A bare number is interpreted by VictoriaMetrics as months.
+# Core runtime settings. A bare retention number is interpreted as months.
 victoriametrics_retention_period: 12
 victoriametrics_selfscrape_interval: "10s"
-# Kept at the role's existing value for backwards compatibility.
+# Kept at the existing role value for backwards compatibility.
 victoriametrics_memory_allowed_percent: 5
+
+# Optional VictoriaMetrics resource and storage tuning.
+# When memory_allowed_bytes is set, it takes precedence over memory_allowed_percent.
+victoriametrics_memory_allowed_bytes: ""
+victoriametrics_storage_min_free_disk_space_bytes: ""
+victoriametrics_search_max_memory_per_query: ""
+victoriametrics_dedup_min_scrape_interval: ""
+
+# Additional single-token VictoriaMetrics command-line flags.
+# Role-managed flags cannot be overridden through this list.
+victoriametrics_extra_flags: []
+
+# HTTP security. TLS certificates and private keys are provisioned externally.
+victoriametrics_config_dir: "/etc/victoriametrics"
+victoriametrics_http_auth_enabled: false
+victoriametrics_http_auth_username: ""
+victoriametrics_http_auth_password: ""
+victoriametrics_http_auth_password_file: "{{ victoriametrics_config_dir }}/http-auth-password"
+# Set true only when HTTP is protected by a trusted local reverse proxy/network.
+victoriametrics_http_auth_allow_insecure: false
+
+victoriametrics_tls_enabled: false
+victoriametrics_tls_cert_file: ""
+victoriametrics_tls_key_file: ""
+# Set the health-check host to a DNS name/IP present in the certificate SANs.
+victoriametrics_tls_validate_certs: true
+victoriametrics_health_check_scheme: "{{ 'https' if victoriametrics_tls_enabled else 'http' }}"
+
+# systemd tuning. Empty MemoryMax leaves the cgroup memory limit unset.
+victoriametrics_systemd_limit_nofile: 65536
+victoriametrics_systemd_restart_sec: "5s"
+victoriametrics_systemd_timeout_stop_sec: "60s"
+victoriametrics_systemd_memory_max: ""
