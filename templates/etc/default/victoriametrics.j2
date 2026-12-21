@@ -1,7 +1,34 @@
 # {{ ansible_managed }}
 # Command-line arguments passed to VictoriaMetrics.
-ARGS="-httpListenAddr={{ victoriametrics_http_address }}:{{ victoriametrics_http_port }} \
-      -retentionPeriod={{ victoriametrics_retention_period }} \
-      -storageDataPath={{ victoriametrics_storage_dir }} \
-      -selfScrapeInterval={{ victoriametrics_selfscrape_interval }} \
-      -memory.allowedPercent={{ victoriametrics_memory_allowed_percent }}"
+{% set vm_args = [] %}
+{% set _ = vm_args.append('-httpListenAddr=' ~ victoriametrics_http_address ~ ':' ~ victoriametrics_http_port) %}
+{% set _ = vm_args.append('-retentionPeriod=' ~ victoriametrics_retention_period) %}
+{% set _ = vm_args.append('-storageDataPath=' ~ victoriametrics_storage_dir) %}
+{% set _ = vm_args.append('-selfScrapeInterval=' ~ victoriametrics_selfscrape_interval) %}
+{% if victoriametrics_memory_allowed_bytes | string | length > 0 %}
+{% set _ = vm_args.append('-memory.allowedBytes=' ~ victoriametrics_memory_allowed_bytes) %}
+{% else %}
+{% set _ = vm_args.append('-memory.allowedPercent=' ~ victoriametrics_memory_allowed_percent) %}
+{% endif %}
+{% if victoriametrics_storage_min_free_disk_space_bytes | string | length > 0 %}
+{% set _ = vm_args.append('-storage.minFreeDiskSpaceBytes=' ~ victoriametrics_storage_min_free_disk_space_bytes) %}
+{% endif %}
+{% if victoriametrics_search_max_memory_per_query | string | length > 0 %}
+{% set _ = vm_args.append('-search.maxMemoryPerQuery=' ~ victoriametrics_search_max_memory_per_query) %}
+{% endif %}
+{% if victoriametrics_dedup_min_scrape_interval | string | length > 0 %}
+{% set _ = vm_args.append('-dedup.minScrapeInterval=' ~ victoriametrics_dedup_min_scrape_interval) %}
+{% endif %}
+{% if victoriametrics_tls_enabled | bool %}
+{% set _ = vm_args.append('-tls') %}
+{% set _ = vm_args.append('-tlsCertFile=' ~ victoriametrics_tls_cert_file) %}
+{% set _ = vm_args.append('-tlsKeyFile=' ~ victoriametrics_tls_key_file) %}
+{% endif %}
+{% if victoriametrics_http_auth_enabled | bool %}
+{% set _ = vm_args.append('-httpAuth.username=' ~ victoriametrics_http_auth_username) %}
+{% set _ = vm_args.append('-httpAuth.password=file://' ~ victoriametrics_http_auth_password_file) %}
+{% endif %}
+{% for vm_flag in victoriametrics_extra_flags %}
+{% set _ = vm_args.append(vm_flag) %}
+{% endfor %}
+ARGS="{{ vm_args | join(' ') }}"

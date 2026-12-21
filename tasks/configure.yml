@@ -1,11 +1,89 @@
 ---
+- name: Ensure VictoriaMetrics configuration directory exists
+  ansible.builtin.file:
+    path: "{{ victoriametrics_config_dir }}"
+    state: directory
+    owner: root
+    group: "{{ victoriametrics_system_groupname }}"
+    mode: "0750"
+
+- name: Inspect TLS certificate
+  ansible.builtin.stat:
+    path: "{{ victoriametrics_tls_cert_file }}"
+  register: _victoriametrics_tls_cert
+  when: victoriametrics_tls_enabled | bool
+
+- name: Inspect TLS private key
+  ansible.builtin.stat:
+    path: "{{ victoriametrics_tls_key_file }}"
+  register: _victoriametrics_tls_key
+  when: victoriametrics_tls_enabled | bool
+
+- name: Verify TLS certificate and private key exist
+  ansible.builtin.assert:
+    that:
+      - _victoriametrics_tls_cert.stat.exists
+      - _victoriametrics_tls_cert.stat.isreg
+      - _victoriametrics_tls_key.stat.exists
+      - _victoriametrics_tls_key.stat.isreg
+    fail_msg: >-
+      The configured TLS certificate and private key must exist as regular files.
+      Provision them with your certificate-management process before running this role.
+  when: victoriametrics_tls_enabled | bool
+
+- name: Verify the VictoriaMetrics service user can read the TLS certificate
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/setpriv
+      - "--reuid={{ victoriametrics_system_username }}"
+      - "--regid={{ victoriametrics_system_groupname }}"
+      - --init-groups
+      - --
+      - test
+      - -r
+      - "{{ victoriametrics_tls_cert_file }}"
+  changed_when: false
+  when: victoriametrics_tls_enabled | bool
+
+- name: Verify the VictoriaMetrics service user can read the TLS private key
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/setpriv
+      - "--reuid={{ victoriametrics_system_username }}"
+      - "--regid={{ victoriametrics_system_groupname }}"
+      - --init-groups
+      - --
+      - test
+      - -r
+      - "{{ victoriametrics_tls_key_file }}"
+  changed_when: false
+  when: victoriametrics_tls_enabled | bool
+
+- name: Install HTTP Basic Authentication password file
+  ansible.builtin.copy:
+    content: "{{ victoriametrics_http_auth_password }}"
+    dest: "{{ victoriametrics_http_auth_password_file }}"
+    owner: root
+    group: "{{ victoriametrics_system_groupname }}"
+    mode: "0640"
+  no_log: true
+  diff: false
+  notify: Restart VictoriaMetrics
+  when: victoriametrics_http_auth_enabled | bool
+
+- name: Remove stale HTTP Basic Authentication password file when authentication is disabled
+  ansible.builtin.file:
+    path: "{{ victoriametrics_http_auth_password_file }}"
+    state: absent
+  when: not (victoriametrics_http_auth_enabled | bool)
+
 - name: Configure VictoriaMetrics environment file
   ansible.builtin.template:
     src: etc/default/victoriametrics.j2
     dest: /etc/default/victoriametrics
     owner: root
     group: root
-    mode: "0644"
+    mode: "0640"
   notify: Restart VictoriaMetrics
 
 - name: Configure VictoriaMetrics systemd unit
@@ -36,8 +114,9 @@
 
 - name: Verify that the VictoriaMetrics health endpoint responds
   ansible.builtin.uri:
-    url: "http://{{ victoriametrics_health_check_host }}:{{ victoriametrics_http_port }}/health"
+    url: "{{ victoriametrics_health_check_scheme }}://{{ victoriametrics_health_check_host }}:{{ victoriametrics_http_port }}/health"
     method: GET
+    validate_certs: "{{ victoriametrics_tls_validate_certs | bool }}"
     status_code: 200
     timeout: 5
     return_content: false

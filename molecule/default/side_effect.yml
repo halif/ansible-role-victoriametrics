@@ -1,5 +1,5 @@
 ---
-- name: Exercise configuration changes and version rollback
+- name: Exercise configuration changes and version rollback with TLS and Basic Auth enabled
   hosts: all
   become: true
   tasks:
@@ -18,16 +18,21 @@
       vars:
         victoriametrics_http_port: "{{ victoriametrics_test_alternate_http_port }}"
 
-    - name: Verify the alternate HTTP port is responding
+    - name: Verify the alternate HTTPS port is responding with authentication
       ansible.builtin.uri:
-        url: "http://127.0.0.1:{{ victoriametrics_test_alternate_http_port }}/health"
+        url: "https://127.0.0.1:{{ victoriametrics_test_alternate_http_port }}/prometheus/api/v1/status/tsdb"
         method: GET
+        url_username: "{{ victoriametrics_http_auth_username }}"
+        url_password: "{{ victoriametrics_http_auth_password }}"
+        force_basic_auth: true
+        validate_certs: false
         status_code: 200
         timeout: 5
       register: _victoriametrics_alternate_health
       retries: 12
       delay: 5
       until: _victoriametrics_alternate_health.status | default(0) == 200
+      no_log: true
 
     - name: Restore the original HTTP port
       ansible.builtin.include_role:
@@ -35,18 +40,23 @@
       vars:
         victoriametrics_http_port: "{{ _victoriametrics_original_http_port }}"
 
-    - name: Verify the original HTTP port is responding again
+    - name: Verify the original HTTPS port is responding again
       ansible.builtin.uri:
-        url: "http://127.0.0.1:{{ _victoriametrics_original_http_port }}/health"
+        url: "https://127.0.0.1:{{ _victoriametrics_original_http_port }}/prometheus/api/v1/status/tsdb"
         method: GET
+        url_username: "{{ victoriametrics_http_auth_username }}"
+        url_password: "{{ victoriametrics_http_auth_password }}"
+        force_basic_auth: true
+        validate_certs: false
         status_code: 200
         timeout: 5
       register: _victoriametrics_restored_health
       retries: 12
       delay: 5
       until: _victoriametrics_restored_health.status | default(0) == 200
+      no_log: true
 
-    - name: Verify the alternate HTTP port is no longer listening
+    - name: Verify the alternate port is no longer listening
       ansible.builtin.wait_for:
         host: 127.0.0.1
         port: "{{ victoriametrics_test_alternate_http_port }}"
@@ -74,8 +84,7 @@
           - >-
             (_victoriametrics_rollback_marker.content | b64decode | trim)
             == victoriametrics_test_previous_version ~ ':' ~ _victoriametrics_test_architecture
-        fail_msg: >-
-          The version marker does not contain the expected rollback version and architecture.
+        fail_msg: The version marker does not contain the expected rollback version and architecture.
 
     - name: Upgrade VictoriaMetrics back to the role's configured default version
       ansible.builtin.include_role:
@@ -90,5 +99,4 @@
       ansible.builtin.assert:
         that:
           - _victoriametrics_restored_marker.content == _victoriametrics_initial_marker.content
-        fail_msg: >-
-          VictoriaMetrics was not restored to the version that was installed before the rollback test.
+        fail_msg: VictoriaMetrics was not restored to the version installed before the rollback test.

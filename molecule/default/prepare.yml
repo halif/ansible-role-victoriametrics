@@ -1,0 +1,60 @@
+---
+- name: Prepare TLS test certificate for Molecule
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Install OpenSSL for the Molecule TLS fixture
+      ansible.builtin.package:
+        name: openssl
+        state: present
+
+    - name: Ensure the VictoriaMetrics group exists for TLS file access
+      ansible.builtin.group:
+        name: victoriametrics
+        system: true
+        state: present
+
+    - name: Create the TLS fixture directory
+      ansible.builtin.file:
+        path: /etc/victoriametrics
+        state: directory
+        owner: root
+        group: victoriametrics
+        mode: "0750"
+
+    - name: Generate a temporary self-signed certificate for Molecule
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - req
+          - -x509
+          - -nodes
+          - -newkey
+          - rsa:2048
+          - -days
+          - "365"
+          - -keyout
+          - /etc/victoriametrics/molecule.key
+          - -out
+          - /etc/victoriametrics/molecule.crt
+          - -subj
+          - /CN=localhost
+          - -addext
+          - subjectAltName=DNS:localhost,IP:127.0.0.1
+        creates: /etc/victoriametrics/molecule.key
+      changed_when: true
+
+    - name: Set certificate permissions
+      ansible.builtin.file:
+        path: /etc/victoriametrics/molecule.crt
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Set private key permissions
+      ansible.builtin.file:
+        path: /etc/victoriametrics/molecule.key
+        owner: root
+        group: victoriametrics
+        mode: "0640"

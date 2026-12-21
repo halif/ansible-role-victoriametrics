@@ -18,18 +18,31 @@ provisioner:
     group_vars:
       all:
         ansible_user: root
-        # Use non-default values so the role's configurable paths and port
-        # are exercised by every Molecule run.
         victoriametrics_http_port: "8429"
         victoriametrics_storage_dir: "/var/lib/victoriametrics-molecule"
         victoriametrics_test_alternate_http_port: "8430"
-        # A known previous upstream release used for a real rollback test.
         victoriametrics_test_previous_version: "1.157.0"
+        # Exercise TLS and Basic Auth on every supported Molecule platform.
+        victoriametrics_tls_enabled: true
+        victoriametrics_tls_cert_file: "/etc/victoriametrics/molecule.crt"
+        victoriametrics_tls_key_file: "/etc/victoriametrics/molecule.key"
+        victoriametrics_tls_validate_certs: false
+        victoriametrics_http_auth_enabled: true
+        victoriametrics_http_auth_username: "molecule"
+        victoriametrics_http_auth_password: "molecule-test-password"
+        # Exercise the optional tuning parameters without relying on upstream defaults.
+        victoriametrics_memory_allowed_bytes: "256MiB"
+        victoriametrics_storage_min_free_disk_space_bytes: "1MiB"
+        victoriametrics_search_max_memory_per_query: "128MiB"
+        victoriametrics_dedup_min_scrape_interval: "15s"
+        victoriametrics_extra_flags:
+          - "-http.header.frameOptions=DENY"
 
 scenario:
   test_sequence:
     - destroy
     - create
+    - prepare
     - converge
     - idempotence
     - side_effect

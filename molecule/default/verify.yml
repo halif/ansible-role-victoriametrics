@@ -1,12 +1,25 @@
 ---
-- name: Verify VictoriaMetrics installation and runtime properties
+- name: Verify VictoriaMetrics installation, HTTP security and runtime properties
   hosts: all
   become: true
+
   tasks:
-    - name: Load role defaults for version marker verification
+    - name: Load role defaults for verification
       ansible.builtin.include_vars:
         file: "{{ playbook_dir }}/../../defaults/main.yml"
         name: _victoriametrics_role_defaults
+
+    - name: Resolve HTTP Basic Authentication password file path
+      ansible.builtin.set_fact:
+        _victoriametrics_auth_password_file_path: >-
+          {{
+            victoriametrics_http_auth_password_file
+            | default(
+                (_victoriametrics_role_defaults.victoriametrics_config_dir
+                | regex_replace('/+$', ''))
+                ~ '/http-auth-password'
+              )
+          }}
 
     - name: Check that the VictoriaMetrics service is active
       ansible.builtin.command:
@@ -25,16 +38,64 @@
         state: started
         timeout: 30
 
-    - name: Verify VictoriaMetrics health endpoint responds
+    # Health endpoint intentionally remains accessible without authentication.
+    - name: Verify public HTTPS health endpoint responds
       ansible.builtin.uri:
-        url: "http://127.0.0.1:{{ victoriametrics_http_port }}/health"
+        url: "https://127.0.0.1:{{ victoriametrics_http_port }}/health"
         method: GET
+        validate_certs: false
         status_code: 200
         timeout: 5
-      register: _victoriametrics_health
+      changed_when: false
+
+    # Verify that protected API endpoints reject anonymous requests.
+    - name: Verify unauthenticated HTTPS API requests are rejected
+      ansible.builtin.uri:
+        url: "https://127.0.0.1:{{ victoriametrics_http_port }}/prometheus/api/v1/status/tsdb"
+        method: GET
+        validate_certs: false
+        status_code: 401
+        timeout: 5
+      changed_when: false
+
+    - name: Verify invalid Basic Auth credentials are rejected
+      ansible.builtin.uri:
+        url: "https://127.0.0.1:{{ victoriametrics_http_port }}/prometheus/api/v1/status/tsdb"
+        method: GET
+        url_username: "{{ victoriametrics_http_auth_username }}"
+        url_password: "invalid-molecule-password"
+        force_basic_auth: true
+        validate_certs: false
+        status_code: 401
+        timeout: 5
+      changed_when: false
+      no_log: true
+
+    - name: Verify authenticated HTTPS API requests succeed
+      ansible.builtin.uri:
+        url: "https://127.0.0.1:{{ victoriametrics_http_port }}/prometheus/api/v1/status/tsdb"
+        method: GET
+        url_username: "{{ victoriametrics_http_auth_username }}"
+        url_password: "{{ victoriametrics_http_auth_password }}"
+        force_basic_auth: true
+        validate_certs: false
+        status_code: 200
+        timeout: 5
+        return_content: true
+      register: _victoriametrics_authenticated_api
       retries: 6
       delay: 5
-      until: _victoriametrics_health.status | default(0) == 200
+      until: _victoriametrics_authenticated_api.status | default(0) == 200
+      changed_when: false
+      no_log: true
+
+    - name: Verify the configured X-Frame-Options response header
+      ansible.builtin.assert:
+        that:
+          - (_victoriametrics_authenticated_api.x_frame_options | default('') | lower) == 'deny'
+        fail_msg: >-
+          VictoriaMetrics must return the configured
+          X-Frame-Options: DENY header.
 
     - name: Check the configured storage directory
       ansible.builtin.stat:
@@ -66,8 +127,40 @@
           - _victoriametrics_binary.stat.pw_name == 'root'
           - _victoriametrics_binary.stat.gr_name == 'root'
           - _victoriametrics_binary.stat.executable
+        fail_msg: The VictoriaMetrics executable must be a root-owned executable file.
+
+    - name: Check the HTTP Basic Authentication password file
+      ansible.builtin.stat:
+        path: "{{ _victoriametrics_auth_password_file_path }}"
+      register: _victoriametrics_auth_password_file
+
+    - name: Verify HTTP Basic Authentication password file permissions
+      ansible.builtin.assert:
+        that:
+          - _victoriametrics_auth_password_file.stat.exists
+          - _victoriametrics_auth_password_file.stat.pw_name == 'root'
+          - _victoriametrics_auth_password_file.stat.gr_name == 'victoriametrics'
+          - _victoriametrics_auth_password_file.stat.mode == '0640'
         fail_msg: >-
-          The VictoriaMetrics executable must be a root-owned executable file.
+          The HTTP authentication password file must be root:victoriametrics
+          with mode 0640.
+
+    - name: Check TLS certificate and private key files
+      ansible.builtin.stat:
+        path: "{{ item.path }}"
+      loop:
+        - path: "{{ victoriametrics_tls_cert_file }}"
+        - path: "{{ victoriametrics_tls_key_file }}"
+      register: _victoriametrics_tls_files
+
+    - name: Verify TLS files exist
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.isreg
+      loop: "{{ _victoriametrics_tls_files.results }}"
+      loop_control:
+        label: "{{ item.item.path }}"
 
     - name: Read the installed version marker
       ansible.builtin.slurp:
@@ -79,8 +172,7 @@
         that:
           - >-
             (_victoriametrics_version_marker.content | b64decode | trim)
-            ==
-            _victoriametrics_role_defaults.victoriametrics_version ~ ':' ~
+            == _victoriametrics_role_defaults.victoriametrics_version ~ ':' ~
             _victoriametrics_role_defaults.victoriametrics_architecture_map.get(
               ansible_facts['architecture'], 'unsupported'
             )
@@ -117,3 +209,26 @@
           - _victoriametrics_process_user.stdout | trim == 'victoriametrics'
         fail_msg: >-
           VictoriaMetrics must run as the unprivileged victoriametrics service user.
+
+    - name: Read the VictoriaMetrics process arguments
+      ansible.builtin.command:
+        argv:
+          - ps
+          - -ww
+          - -o
+          - args=
+          - -p
+          - "{{ _victoriametrics_main_pid.stdout | trim }}"
+      register: _victoriametrics_process_args
+      changed_when: false
+
+    - name: Verify optional tuning flags are active
+      ansible.builtin.assert:
+        that:
+          - "'-memory.allowedBytes=256MiB' in _victoriametrics_process_args.stdout"
+          - "'-storage.minFreeDiskSpaceBytes=1MiB' in _victoriametrics_process_args.stdout"
+          - "'-search.maxMemoryPerQuery=128MiB' in _victoriametrics_process_args.stdout"
+          - "'-dedup.minScrapeInterval=15s' in _victoriametrics_process_args.stdout"
+          - "'-http.header.frameOptions=DENY' in _victoriametrics_process_args.stdout"
+        fail_msg: >-
+          One or more optional VictoriaMetrics tuning flags were not passed to the process.

@@ -11,10 +11,13 @@ Group={{ victoriametrics_system_groupname }}
 EnvironmentFile=/etc/default/victoriametrics
 ExecStart={{ victoriametrics_binary_path }} $ARGS
 Restart=on-failure
-RestartSec=5s
-TimeoutStopSec=60s
-LimitNOFILE=65536
+RestartSec={{ victoriametrics_systemd_restart_sec }}
+TimeoutStopSec={{ victoriametrics_systemd_timeout_stop_sec }}
+LimitNOFILE={{ victoriametrics_systemd_limit_nofile }}
 UMask=0027
+{% if victoriametrics_systemd_memory_max | string | length > 0 %}
+MemoryMax={{ victoriametrics_systemd_memory_max }}
+{% endif %}
 
 # systemd hardening. The storage directory is the only persistent writable path.
 NoNewPrivileges=true
