@@ -4,14 +4,13 @@
     that:
       - (ansible_facts | default({})).get('architecture', '') | length > 0
     fail_msg: >-
-      Ansible hardware architecture facts are required.
-      Enable gather_facts in the play or run ansible.builtin.setup
-      before including the role.
+      Ansible architecture facts are required by this role. Enable gather_facts
+      in the play or run ansible.builtin.setup before including the role.
 
-- name: Validate VictoriaMetrics settings
+- name: Validate VictoriaMetrics core settings
   ansible.builtin.assert:
     that:
-      - victoriametrics_version is match('^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$')
+      - victoriametrics_version is match('^[0-9]+\\.[0-9]+\\.[0-9]+([.-][A-Za-z0-9.-]+)?$')
       - victoriametrics_architecture in ['amd64', 'arm64']
       - victoriametrics_url is match('^https://')
       - victoriametrics_http_port | int >= 1
@@ -24,12 +23,90 @@
       - victoriametrics_install_dir is match('^/')
       - victoriametrics_storage_dir != victoriametrics_install_dir
       - victoriametrics_download_dir is match('^/')
+      - victoriametrics_config_dir is match('^/')
       - victoriametrics_health_check_host | string | length > 0
       - victoriametrics_checksum == '' or victoriametrics_checksum is match('^(sha1|sha224|sha256|sha384|sha512):[0-9a-fA-F]+$')
-      - victoriametrics_storage_dir is not search('\s')
-      - victoriametrics_install_dir is not search('\s')
+      - victoriametrics_storage_dir is not search('\\s')
+      - victoriametrics_install_dir is not search('\\s')
+      - victoriametrics_download_dir is not search('\\s')
+      - victoriametrics_config_dir is not search('\\s')
+      - victoriametrics_http_address is not search('\\s')
     fail_msg: >-
-      Invalid VictoriaMetrics configuration. Check version, architecture,
-      HTTP port, retention, memory percentage, absolute paths and checksum.
-      Storage and installation paths must not contain whitespace because
-      the systemd EnvironmentFile passes command-line arguments as words.
+      Invalid VictoriaMetrics configuration. Check version, architecture, HTTP
+      port, retention, memory percentage, absolute paths and checksum. Paths
+      and addresses must not contain whitespace because systemd expands ARGS
+      into command-line arguments.
+
+- name: Validate optional VictoriaMetrics tuning settings
+  ansible.builtin.assert:
+    that:
+      - victoriametrics_memory_allowed_bytes == '' or victoriametrics_memory_allowed_bytes is match('^[1-9][0-9]*(KB|MB|GB|TB|KiB|MiB|GiB|TiB)?$')
+      - victoriametrics_storage_min_free_disk_space_bytes == '' or victoriametrics_storage_min_free_disk_space_bytes is match('^[1-9][0-9]*(KB|MB|GB|TB|KiB|MiB|GiB|TiB)?$')
+      - victoriametrics_search_max_memory_per_query == '' or victoriametrics_search_max_memory_per_query is match('^[1-9][0-9]*(KB|MB|GB|TB|KiB|MiB|GiB|TiB)?$')
+      - victoriametrics_dedup_min_scrape_interval == '' or victoriametrics_dedup_min_scrape_interval is match('^[1-9][0-9]*(ms|s|m|h)$')
+      - victoriametrics_extra_flags is sequence
+      - victoriametrics_extra_flags is not string
+    fail_msg: >-
+      Optional tuning values must use supported size/duration formats and
+      victoriametrics_extra_flags must be a YAML list.
+
+- name: Validate additional VictoriaMetrics command-line flags
+  ansible.builtin.assert:
+    that:
+      - item is string
+      - (item | string) is match('^-[A-Za-z0-9._-]+(=[A-Za-z0-9_.,:/@+%=-]+)?$')
+      - (item | string).split('=')[0] not in [
+          '-httpListenAddr', '-retentionPeriod', '-storageDataPath',
+          '-selfScrapeInterval', '-memory.allowedPercent', '-memory.allowedBytes',
+          '-storage.minFreeDiskSpaceBytes', '-search.maxMemoryPerQuery',
+          '-dedup.minScrapeInterval', '-httpAuth.username', '-httpAuth.password',
+          '-tls', '-tlsCertFile', '-tlsKeyFile'
+        ]
+    fail_msg: >-
+      Each extra flag must be one command-line token beginning with '-'.
+      Flags already managed by this role cannot be overridden.
+  loop: "{{ victoriametrics_extra_flags }}"
+  loop_control:
+    label: "{{ item | string | regex_replace('=.*$', '') }}"
+
+- name: Validate systemd tuning settings
+  ansible.builtin.assert:
+    that:
+      - victoriametrics_systemd_limit_nofile | int >= 1024
+      - victoriametrics_systemd_restart_sec is match('^[1-9][0-9]*(ms|s|min|h|d|w)?$')
+      - victoriametrics_systemd_timeout_stop_sec is match('^[1-9][0-9]*(ms|s|min|h|d|w)?$')
+      - victoriametrics_systemd_memory_max == '' or victoriametrics_systemd_memory_max is match('^[1-9][0-9]*(K|M|G|T)?$')
+    fail_msg: Invalid systemd resource-limit configuration.
+
+- name: Validate HTTP Basic Authentication configuration
+  ansible.builtin.assert:
+    that:
+      - victoriametrics_http_auth_username is match('^[A-Za-z0-9._@-]+$')
+      - victoriametrics_http_auth_password | string | length > 0
+      - victoriametrics_http_auth_password is not search('[\\r\\n]')
+      - victoriametrics_http_auth_password_file is match('^/')
+      - victoriametrics_http_auth_password_file is not search('\\s')
+      - victoriametrics_http_auth_password_file != victoriametrics_tls_cert_file
+      - victoriametrics_http_auth_password_file != victoriametrics_tls_key_file
+      - >-
+        victoriametrics_tls_enabled
+        or victoriametrics_http_auth_allow_insecure
+        or victoriametrics_http_address in ['127.0.0.1', 'localhost', '[::1]']
+    fail_msg: >-
+      HTTP Basic Authentication requires a username and password. Use TLS,
+      bind to loopback, or explicitly set victoriametrics_http_auth_allow_insecure
+      when a trusted reverse proxy/network terminates TLS upstream.
+  when: victoriametrics_http_auth_enabled | bool
+
+- name: Validate native TLS configuration
+  ansible.builtin.assert:
+    that:
+      - victoriametrics_tls_cert_file is match('^/')
+      - victoriametrics_tls_key_file is match('^/')
+      - victoriametrics_tls_cert_file is not search('\\s')
+      - victoriametrics_tls_key_file is not search('\\s')
+      - victoriametrics_tls_cert_file != victoriametrics_tls_key_file
+    fail_msg: >-
+      Native TLS requires absolute paths to separate certificate and private-key
+      files. The files must be readable by the VictoriaMetrics service user.
+  when: victoriametrics_tls_enabled | bool
