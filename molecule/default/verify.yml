@@ -78,11 +78,11 @@
 
     - name: Verify the configured X-Frame-Options response header
       ansible.builtin.assert:
-       that:
-         - (_victoriametrics_authenticated_api.x_frame_options | default('') | lower) == 'deny'
-      fail_msg: >-
-        VictoriaMetrics must return the configured
-        X-Frame-Options: DENY header.
+        that:
+           - (_victoriametrics_authenticated_api.x_frame_options | default('') | lower) == 'deny'
+        fail_msg: >-
+          VictoriaMetrics must return the configured
+          X-Frame-Options: DENY header.
 
     - name: Check the configured storage directory
       ansible.builtin.stat:
