@@ -116,9 +116,6 @@
   ansible.builtin.uri:
     url: "{{ victoriametrics_health_check_scheme }}://{{ victoriametrics_health_check_host }}:{{ victoriametrics_http_port }}/health"
     method: GET
-    url_username: "{{ victoriametrics_http_auth_username if victoriametrics_http_auth_enabled else omit }}"
-    url_password: "{{ victoriametrics_http_auth_password if victoriametrics_http_auth_enabled else omit }}"
-    force_basic_auth: "{{ victoriametrics_http_auth_enabled | bool }}"
     validate_certs: "{{ victoriametrics_tls_validate_certs | bool }}"
     status_code: 200
     timeout: 5
@@ -128,4 +125,3 @@
   delay: 5
   until: _victoriametrics_health.status | default(0) == 200
   changed_when: false
-  no_log: "{{ victoriametrics_http_auth_enabled | bool }}"

@@ -20,7 +20,7 @@
 
     - name: Verify the alternate HTTPS port is responding with authentication
       ansible.builtin.uri:
-        url: "https://127.0.0.1:{{ victoriametrics_test_alternate_http_port }}/health"
+        url: "https://127.0.0.1:{{ victoriametrics_test_alternate_http_port }}/prometheus/api/v1/status/tsdb"
         method: GET
         url_username: "{{ victoriametrics_http_auth_username }}"
         url_password: "{{ victoriametrics_http_auth_password }}"
@@ -42,7 +42,7 @@
 
     - name: Verify the original HTTPS port is responding again
       ansible.builtin.uri:
-        url: "https://127.0.0.1:{{ _victoriametrics_original_http_port }}/health"
+        url: "https://127.0.0.1:{{ _victoriametrics_original_http_port }}/prometheus/api/v1/status/tsdb"
         method: GET
         url_username: "{{ victoriametrics_http_auth_username }}"
         url_password: "{{ victoriametrics_http_auth_password }}"
