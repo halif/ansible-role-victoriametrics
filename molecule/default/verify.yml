@@ -1,12 +1,26 @@
+
 ---
 - name: Verify VictoriaMetrics installation, HTTP security and runtime properties
   hosts: all
   become: true
+
   tasks:
-    - name: Load role defaults for version-marker verification
+    - name: Load role defaults for verification
       ansible.builtin.include_vars:
         file: "{{ playbook_dir }}/../../defaults/main.yml"
         name: _victoriametrics_role_defaults
+
+    - name: Resolve HTTP Basic Authentication password file path
+      ansible.builtin.set_fact:
+        _victoriametrics_auth_password_file_path: >-
+          {{
+            victoriametrics_http_auth_password_file
+            | default(
+                (_victoriametrics_role_defaults.victoriametrics_config_dir
+                | regex_replace('/+$', ''))
+                ~ '/http-auth-password'
+              )
+          }}
 
     - name: Check that the VictoriaMetrics service is active
       ansible.builtin.command:
@@ -118,7 +132,7 @@
 
     - name: Check the HTTP Basic Authentication password file
       ansible.builtin.stat:
-        path: "{{ _victoriametrics_role_defaults.victoriametrics_http_auth_password_file }}"
+        path: "{{ _victoriametrics_auth_password_file_path }}"
       register: _victoriametrics_auth_password_file
 
     - name: Verify HTTP Basic Authentication password file permissions
@@ -194,7 +208,8 @@
       ansible.builtin.assert:
         that:
           - _victoriametrics_process_user.stdout | trim == 'victoriametrics'
-        fail_msg: VictoriaMetrics must run as the unprivileged victoriametrics service user.
+        fail_msg: >-
+          VictoriaMetrics must run as the unprivileged victoriametrics service user.
 
     - name: Read the VictoriaMetrics process arguments
       ansible.builtin.command:
@@ -216,4 +231,5 @@
           - "'-search.maxMemoryPerQuery=128MiB' in _victoriametrics_process_args.stdout"
           - "'-dedup.minScrapeInterval=15s' in _victoriametrics_process_args.stdout"
           - "'-http.header.frameOptions=DENY' in _victoriametrics_process_args.stdout"
-        fail_msg: One or more optional VictoriaMetrics tuning flags were not passed to the process.
+        fail_msg: >-
+          One or more optional VictoriaMetrics tuning flags were not passed to the process.
