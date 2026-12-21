@@ -25,18 +25,42 @@
         state: started
         timeout: 30
 
-    - name: Verify unauthenticated HTTPS requests are rejected
+    # Health endpoint intentionally remains accessible without authentication.
+    - name: Verify public HTTPS health endpoint responds
       ansible.builtin.uri:
         url: "https://127.0.0.1:{{ victoriametrics_http_port }}/health"
         method: GET
         validate_certs: false
+        status_code: 200
+        timeout: 5
+      changed_when: false
+
+    # Verify that protected API endpoints reject anonymous requests.
+    - name: Verify unauthenticated HTTPS API requests are rejected
+      ansible.builtin.uri:
+        url: "https://127.0.0.1:{{ victoriametrics_http_port }}/prometheus/api/v1/status/tsdb"
+        method: GET
+        validate_certs: false
         status_code: 401
         timeout: 5
-      register: _victoriametrics_unauthenticated_health
+      changed_when: false
 
-    - name: Verify authenticated HTTPS health endpoint responds
+    - name: Verify invalid Basic Auth credentials are rejected
       ansible.builtin.uri:
-        url: "https://127.0.0.1:{{ victoriametrics_http_port }}/health"
+        url: "https://127.0.0.1:{{ victoriametrics_http_port }}/prometheus/api/v1/status/tsdb"
+        method: GET
+        url_username: "{{ victoriametrics_http_auth_username }}"
+        url_password: "invalid-molecule-password"
+        force_basic_auth: true
+        validate_certs: false
+        status_code: 401
+        timeout: 5
+      changed_when: false
+      no_log: true
+
+    - name: Verify authenticated HTTPS API requests succeed
+      ansible.builtin.uri:
+        url: "https://127.0.0.1:{{ victoriametrics_http_port }}/prometheus/api/v1/status/tsdb"
         method: GET
         url_username: "{{ victoriametrics_http_auth_username }}"
         url_password: "{{ victoriametrics_http_auth_password }}"
@@ -44,18 +68,21 @@
         validate_certs: false
         status_code: 200
         timeout: 5
-      register: _victoriametrics_health
+        return_content: true
+      register: _victoriametrics_authenticated_api
       retries: 6
       delay: 5
-      until: _victoriametrics_health.status | default(0) == 200
+      until: _victoriametrics_authenticated_api.status | default(0) == 200
+      changed_when: false
       no_log: true
 
     - name: Verify the configured X-Frame-Options response header
       ansible.builtin.assert:
         that:
-          - (_victoriametrics_health.headers | default({})).get('x-frame-options', '') | lower == 'deny'
+          - (_victoriametrics_authenticated_api.headers | default({})).get('x-frame-options', '') | lower == 'deny'
         fail_msg: >-
-          VictoriaMetrics must return the configured X-Frame-Options: DENY header.
+          VictoriaMetrics must return the configured
+          X-Frame-Options: DENY header.
 
     - name: Check the configured storage directory
       ansible.builtin.stat:
