@@ -1,4 +1,3 @@
-
 ---
 - name: Verify VictoriaMetrics installation, HTTP security and runtime properties
   hosts: all
