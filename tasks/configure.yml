@@ -34,22 +34,28 @@
 - name: Verify the VictoriaMetrics service user can read the TLS certificate
   ansible.builtin.command:
     argv:
+      - /usr/bin/setpriv
+      - "--reuid={{ victoriametrics_system_username }}"
+      - "--regid={{ victoriametrics_system_groupname }}"
+      - --init-groups
+      - --
       - test
       - -r
       - "{{ victoriametrics_tls_cert_file }}"
-  become: true
-  become_user: "{{ victoriametrics_system_username }}"
   changed_when: false
   when: victoriametrics_tls_enabled | bool
 
 - name: Verify the VictoriaMetrics service user can read the TLS private key
   ansible.builtin.command:
     argv:
+      - /usr/bin/setpriv
+      - "--reuid={{ victoriametrics_system_username }}"
+      - "--regid={{ victoriametrics_system_groupname }}"
+      - --init-groups
+      - --
       - test
       - -r
       - "{{ victoriametrics_tls_key_file }}"
-  become: true
-  become_user: "{{ victoriametrics_system_username }}"
   changed_when: false
   when: victoriametrics_tls_enabled | bool
 
