@@ -118,7 +118,7 @@
 
     - name: Check the HTTP Basic Authentication password file
       ansible.builtin.stat:
-        path: "{{ victoriametrics_http_auth_password_file }}"
+        path: "{{ _victoriametrics_role_defaults.victoriametrics_http_auth_password_file }}"
       register: _victoriametrics_auth_password_file
 
     - name: Verify HTTP Basic Authentication password file permissions
