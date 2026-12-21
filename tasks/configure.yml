@@ -37,6 +37,7 @@
       - test
       - -r
       - "{{ victoriametrics_tls_cert_file }}"
+  become: true
   become_user: "{{ victoriametrics_system_username }}"
   changed_when: false
   when: victoriametrics_tls_enabled | bool
@@ -47,6 +48,7 @@
       - test
       - -r
       - "{{ victoriametrics_tls_key_file }}"
+  become: true
   become_user: "{{ victoriametrics_system_username }}"
   changed_when: false
   when: victoriametrics_tls_enabled | bool
