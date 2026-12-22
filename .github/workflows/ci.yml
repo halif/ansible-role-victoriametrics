@@ -6,7 +6,7 @@ on:
     branches:
       - main
       - master
-      - feature/http-security-resource-tuning
+      - feature/suse-support
   pull_request:
   workflow_dispatch:
 
@@ -83,6 +83,11 @@ jobs:
             platform: rockylinux9-victoriametrics
             image: geerlingguy/docker-rockylinux9-ansible:latest
             init: /usr/sbin/init
+
+          - distro: openSUSE Leap 16
+            platform: opensuseleap16-victoriametrics
+            image: geerlingguy/docker-opensuseleap16-ansible:latest
+            init: /usr/lib/systemd/systemd
 
     env:
       VM_TEST_PLATFORM: ${{ matrix.platform }}
