@@ -73,3 +73,10 @@ victoriametrics_systemd_limit_nofile: 65536
 victoriametrics_systemd_restart_sec: "5s"
 victoriametrics_systemd_timeout_stop_sec: "60s"
 victoriametrics_systemd_memory_max: ""
+
+victoriametrics_environment_file: >-
+  {{
+    '/etc/sysconfig/victoriametrics'
+    if (ansible_facts.get('os_family', '') == 'Suse')
+    else '/etc/default/victoriametrics'
+  }}

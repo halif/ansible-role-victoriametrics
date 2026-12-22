@@ -77,10 +77,18 @@
     state: absent
   when: not (victoriametrics_http_auth_enabled | bool)
 
+- name: Ensure VictoriaMetrics environment-file directory exists
+  ansible.builtin.file:
+    path: "{{ victoriametrics_environment_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Configure VictoriaMetrics environment file
   ansible.builtin.template:
     src: etc/default/victoriametrics.j2
-    dest: /etc/default/victoriametrics
+    dest: "{{ victoriametrics_environment_file }}"
     owner: root
     group: root
     mode: "0640"

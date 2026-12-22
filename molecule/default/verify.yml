@@ -15,10 +15,21 @@
           {{
             victoriametrics_http_auth_password_file
             | default(
-                (_victoriametrics_role_defaults.victoriametrics_config_dir
-                | regex_replace('/+$', ''))
-                ~ '/http-auth-password'
+                (
+                  _victoriametrics_role_defaults.victoriametrics_config_dir
+                  | regex_replace('/+$', '')
+                ) ~ '/http-auth-password',
+                true
               )
+          }}
+
+    - name: Determine expected VictoriaMetrics environment file path
+      ansible.builtin.set_fact:
+        _victoriametrics_expected_environment_file: >-
+          {{
+            '/etc/sysconfig/victoriametrics'
+            if ansible_facts.get('os_family', '') == 'Suse'
+            else '/etc/default/victoriametrics'
           }}
 
     - name: Check that the VictoriaMetrics service is active
@@ -30,6 +41,44 @@
       register: _victoriametrics_service_state
       changed_when: false
       failed_when: _victoriametrics_service_state.stdout | trim != 'active'
+
+    - name: Verify VictoriaMetrics environment file exists
+      ansible.builtin.stat:
+        path: "{{ _victoriametrics_expected_environment_file }}"
+      register: _victoriametrics_environment_file_stat
+
+    - name: Verify environment file ownership and permissions
+      ansible.builtin.assert:
+        that:
+          - _victoriametrics_environment_file_stat.stat.exists
+          - _victoriametrics_environment_file_stat.stat.isreg
+          - _victoriametrics_environment_file_stat.stat.pw_name == 'root'
+          - _victoriametrics_environment_file_stat.stat.gr_name == 'root'
+          - _victoriametrics_environment_file_stat.stat.mode == '0640'
+        fail_msg: >-
+          VictoriaMetrics environment file must exist and be owned by
+          root:root with mode 0640.
+
+    - name: Read the VictoriaMetrics systemd unit
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - cat
+          - victoriametrics
+      register: _victoriametrics_systemd_unit
+      changed_when: false
+
+    - name: Verify systemd references the correct environment file
+      ansible.builtin.assert:
+        that:
+          - >-
+            (
+              'EnvironmentFile=' ~
+              _victoriametrics_expected_environment_file
+            ) in _victoriametrics_systemd_unit.stdout
+        fail_msg: >-
+          The VictoriaMetrics systemd unit must reference
+          {{ _victoriametrics_expected_environment_file }}.
 
     - name: Verify VictoriaMetrics is listening on the configured test port
       ansible.builtin.wait_for:
@@ -127,7 +176,8 @@
           - _victoriametrics_binary.stat.pw_name == 'root'
           - _victoriametrics_binary.stat.gr_name == 'root'
           - _victoriametrics_binary.stat.executable
-        fail_msg: The VictoriaMetrics executable must be a root-owned executable file.
+        fail_msg: >-
+          The VictoriaMetrics executable must be a root-owned executable file.
 
     - name: Check the HTTP Basic Authentication password file
       ansible.builtin.stat:
@@ -208,7 +258,8 @@
         that:
           - _victoriametrics_process_user.stdout | trim == 'victoriametrics'
         fail_msg: >-
-          VictoriaMetrics must run as the unprivileged victoriametrics service user.
+          VictoriaMetrics must run as the unprivileged
+          victoriametrics service user.
 
     - name: Read the VictoriaMetrics process arguments
       ansible.builtin.command:
@@ -231,4 +282,5 @@
           - "'-dedup.minScrapeInterval=15s' in _victoriametrics_process_args.stdout"
           - "'-http.header.frameOptions=DENY' in _victoriametrics_process_args.stdout"
         fail_msg: >-
-          One or more optional VictoriaMetrics tuning flags were not passed to the process.
+          One or more optional VictoriaMetrics tuning flags were not passed
+          to the process.
