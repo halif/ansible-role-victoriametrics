@@ -24,6 +24,8 @@
       - victoriametrics_storage_dir != victoriametrics_install_dir
       - victoriametrics_download_dir is match('^/')
       - victoriametrics_config_dir is match('^/')
+      - victoriametrics_environment_file is match('^/')
+      - victoriametrics_environment_file is not search('\\s')
       - victoriametrics_health_check_host | string | length > 0
       - victoriametrics_checksum == '' or victoriametrics_checksum is match('^(sha1|sha224|sha256|sha384|sha512):[0-9a-fA-F]+$')
       - victoriametrics_storage_dir is not search('\\s')
