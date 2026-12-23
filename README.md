@@ -1,6 +1,10 @@
 # ansible-role-victoriametrics
 
 [![CI](https://github.com/halif/ansible-role-victoriametrics/actions/workflows/ci.yml/badge.svg)](https://github.com/halif/ansible-role-victoriametrics/actions/workflows/ci.yml)
+[![Molecule](https://img.shields.io/badge/tests-Molecule-1f6feb?logo=ansible&logoColor=white)](#testing)
+[![Ansible](https://img.shields.io/badge/Ansible-%3E%3D2.14-EE0000?logo=ansible&logoColor=white)](#requirements)
+[![Architecture](https://img.shields.io/badge/architecture-amd64%20%7C%20arm64-blue)](#requirements)
+[![VictoriaMetrics](https://img.shields.io/badge/default%20version-1.158.0-43a047?logo=victoriametrics&logoColor=white)](#)
 
 An Ansible role for installing and configuring [VictoriaMetrics](https://victoriametrics.com/) **Single-Node** as a systemd service. The role installs the official Linux release binary, creates a dedicated unprivileged service account, configures persistent storage, and manages the service through systemd.
 
