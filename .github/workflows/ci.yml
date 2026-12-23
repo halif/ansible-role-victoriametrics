@@ -6,7 +6,7 @@ on:
     branches:
       - main
       - master
-      - feature/suse-support
+      - feature/sles15sp7-support
   pull_request:
   workflow_dispatch:
 
