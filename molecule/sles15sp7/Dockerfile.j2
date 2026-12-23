@@ -1,10 +1,8 @@
 FROM {{ item.image }}
 
-# SLE BCI Init already includes systemd and zypper. Add the tools required by
-# Ansible, the role, and the shared Molecule prepare/verify playbooks.
 RUN zypper --non-interactive refresh \
     && zypper --non-interactive install --no-recommends \
-        python3 \
+        systemd \
         sudo \
         openssl \
         util-linux \
@@ -17,5 +15,14 @@ RUN zypper --non-interactive refresh \
     && zypper --non-interactive clean --all \
     && rm -rf /var/cache/zypp/*
 
-# SIGRTMIN+3 (37 on the Linux/glibc x86_64 runner) is systemd's clean-stop signal.
+# Verify the Python interpreter required by Ansible.
+RUN test -x /usr/bin/python3.11 \
+    && /usr/bin/python3.11 --version \
+    && test -x /usr/lib/systemd/systemd
+
+ENV container=docker
+
+# Graceful systemd shutdown.
 STOPSIGNAL 37
+
+CMD ["/usr/lib/systemd/systemd"]

@@ -180,8 +180,7 @@ jobs:
       - name: Show Docker environment
         run: docker info
 
-      - name: Pull SLES base image
-        run: docker pull registry.suse.com/bci/bci-init:15.7
-
+      - name: Pull SLES Python 3.11 base image
+        run: docker pull registry.suse.com/bci/python:3.11
       - name: Run SLES 15 SP7 Molecule scenario
         run: molecule test --scenario-name sles15sp7

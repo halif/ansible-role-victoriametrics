@@ -10,7 +10,7 @@ driver:
 platforms:
   - name: sles15sp7-victoriametrics
     hostname: sles15sp7-victoriametrics
-    image: registry.suse.com/bci/bci-init:15.7
+    image: registry.suse.com/bci/python:3.11
     dockerfile: Dockerfile.j2
     pre_build_image: false
     pull: false
@@ -32,6 +32,8 @@ provisioner:
     group_vars:
       all:
         ansible_user: root
+        ansible_python_interpreter: /usr/bin/python3.11
+
         victoriametrics_http_port: "8429"
         victoriametrics_storage_dir: /var/lib/victoriametrics-molecule
         victoriametrics_test_alternate_http_port: "8430"
@@ -50,6 +52,7 @@ provisioner:
         victoriametrics_storage_min_free_disk_space_bytes: 1MiB
         victoriametrics_search_max_memory_per_query: 128MiB
         victoriametrics_dedup_min_scrape_interval: 15s
+
         victoriametrics_extra_flags:
           - -http.header.frameOptions=DENY
 
