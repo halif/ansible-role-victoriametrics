@@ -1,0 +1,28 @@
+FROM {{ item.image }}
+
+RUN zypper --non-interactive refresh \
+    && zypper --non-interactive install --no-recommends \
+        systemd \
+        sudo \
+        openssl \
+        util-linux \
+        procps \
+        iproute2 \
+        rsync \
+        tar \
+        gzip \
+        shadow \
+    && zypper --non-interactive clean --all \
+    && rm -rf /var/cache/zypp/*
+
+# Verify the Python interpreter required by Ansible.
+RUN test -x /usr/bin/python3.11 \
+    && /usr/bin/python3.11 --version \
+    && test -x /usr/lib/systemd/systemd
+
+ENV container=docker
+
+# Graceful systemd shutdown.
+STOPSIGNAL 37
+
+CMD ["/usr/lib/systemd/systemd"]

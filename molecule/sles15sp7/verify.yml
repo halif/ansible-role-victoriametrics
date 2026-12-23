@@ -1,0 +1,20 @@
+---
+- name: Verify the SLES 15 SP7 test platform
+  hosts: all
+  gather_facts: true
+  tasks:
+    - name: Assert SLES family and release
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] == 'Suse'
+          - ansible_facts['distribution'] == 'SLES'
+          - ansible_facts['distribution_major_version'] | string == '15'
+          - ansible_facts['distribution_version'] is search('^15\\.7')
+        fail_msg: >-
+          This scenario must run on SLES 15 SP7. Detected
+          {{ ansible_facts['distribution'] }}
+          {{ ansible_facts['distribution_version'] }}
+          (family {{ ansible_facts['os_family'] }}).
+
+- name: Reuse the common VictoriaMetrics installation and security verification
+  ansible.builtin.import_playbook: ../default/verify.yml

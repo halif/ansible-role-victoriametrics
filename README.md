@@ -16,6 +16,7 @@ This role deploys **VictoriaMetrics Single-Node only**. It does not install or c
 - Uses an installed-version marker to detect the selected release and architecture and supports binary upgrades and rollbacks.
 - Runs VictoriaMetrics as the unprivileged `victoriametrics` system user.
 - Configures persistent storage, retention, HTTP listen address, and port.
+- Uses the SUSE-specific systemd environment-file location (`/etc/sysconfig/victoriametrics`) on SUSE-family systems; other supported distributions use `/etc/default/victoriametrics`.
 - Manages the systemd unit, restart behaviour, and security settings.
 - Supports optional native HTTPS using externally provisioned TLS certificates.
 - Supports optional HTTP Basic Authentication with the password stored in a protected file.
@@ -35,9 +36,9 @@ This role deploys **VictoriaMetrics Single-Node only**. It does not install or c
 
 ## Supported platforms
 
-The following platforms are covered by the current Molecule CI matrix:
+The following platforms are exercised by the GitHub Actions CI workflow:
 
-| Platform | Release | Architecture | CI coverage |
+| Platform | Release / codename | Architecture | CI coverage |
 |---|---|---|---|
 | Ubuntu | 22.04 | x86_64 | Molecule |
 | Ubuntu | 24.04 | x86_64 | Molecule |
@@ -45,11 +46,13 @@ The following platforms are covered by the current Molecule CI matrix:
 | Debian | 13 (trixie) | x86_64 | Molecule |
 | Rocky Linux | 8 | x86_64 | Molecule |
 | Rocky Linux | 9 | x86_64 | Molecule |
+| openSUSE Leap | 16.x | x86_64 | Molecule (Docker) |
 | Debian | 12 (bookworm) | aarch64 | Native ARM64 Molecule |
+| SUSE Linux Enterprise Server | 15 SP7 (SLE BCI image) | x86_64 | Dedicated Molecule scenario (Docker) |
 
-The role metadata also declares Ubuntu, Debian, and Enterprise Linux platform families. Rocky Linux is used as the CI representative for Enterprise Linux 8 and 9. Other compatible Enterprise Linux distributions may work, but are not tested as separate CI jobs.
+The role metadata declares the supported platform families. Rocky Linux is used as the CI representative for Enterprise Linux 8 and 9. Other compatible Enterprise Linux distributions may work, but are not tested as separate CI jobs.
 
-**SUSE/openSUSE is not included in this Stage 4 release.** SUSE-family support is being developed separately and should only be considered supported after it is merged and tested.
+**SLES test scope:** the SLES 15 SP7 job runs the role in a SUSE Base Container Image (BCI) based on SLES 15 SP7. This is a container integration test, not a test on a registered SLES virtual machine and not a SUSE certification. Environments that depend on subscription-only repositories, a registered SLES host, or full VM/kernel behaviour should be validated separately on the target SLES installation.
 
 ## Installation
 
@@ -299,13 +302,14 @@ The role passes this value to Ansible `get_url` checksum validation.
 
 ## Testing
 
-The GitHub Actions workflow runs:
+The GitHub Actions workflow runs 10 independent jobs:
 
 1. One Lint job with `yamllint` and `ansible-lint`.
-2. Six independent x86_64 Molecule jobs: Ubuntu 22.04/24.04, Debian 12/13, and Rocky Linux 8/9.
+2. Seven x86_64 Molecule jobs: Ubuntu 22.04/24.04, Debian 12/13, Rocky Linux 8/9, and openSUSE Leap 16.x.
 3. One native ARM64 Molecule job using Debian 12 on a GitHub-hosted ARM64 runner.
+4. One dedicated SLES 15 SP7 BCI Molecule job using Docker.
 
-Each Molecule job runs the same scenario, including installation, idempotence, configuration changes, version rollback/restoration, and verification of service state, HTTPS, Basic Authentication, file permissions, version marker, process ownership, and runtime flags.
+The regular Linux Molecule jobs run the shared scenario, including installation, idempotence, configuration changes, version rollback/restoration, and verification of service state, HTTPS, Basic Authentication, file permissions, version marker, process ownership, and runtime flags. The SLES scenario reuses the shared role tests and additionally checks the SLES environment. Its result should be interpreted within the BCI container test scope described above.
 
 Install local test dependencies:
 
@@ -337,7 +341,15 @@ VM_TEST_INIT=/usr/sbin/init \
 molecule test
 ```
 
-The ARM64 CI job uses a native ARM64 runner. To run the ARM64 scenario locally, use an ARM64 host; an x86_64 emulation run is not equivalent to the native architecture check.
+Run the dedicated SLES 15 SP7 BCI scenario with Docker:
+
+```bash
+ansible-galaxy collection install -r molecule/sles15sp7/requirements.yml
+docker pull registry.suse.com/bci/python:3.11
+molecule test --scenario-name sles15sp7
+```
+
+The openSUSE Leap 16.x entry is part of the CI matrix and uses Docker. The ARM64 CI job uses a native ARM64 runner. To run the ARM64 scenario locally, use an ARM64 host; an x86_64 emulation run is not equivalent to the native architecture check.
 
 The rollback test validates the Ansible installation and version-marker path. It does not ingest production time-series data before downgrading and does not guarantee that downgrading a production data directory is safe. Review the VictoriaMetrics release notes for storage-format compatibility before a production downgrade.
 

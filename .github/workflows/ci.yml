@@ -6,7 +6,7 @@ on:
     branches:
       - main
       - master
-      - feature/suse-support
+      - feature/sles15sp7-support
   pull_request:
   workflow_dispatch:
 
@@ -37,6 +37,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ansible-lint yamllint
 
+      - name: Install Ansible collections used by Molecule scenarios
+        run: ansible-galaxy collection install -r molecule/sles15sp7/requirements.yml
+
       - name: Run yamllint
         run: yamllint -c .config/yamllint.yml .
 
@@ -51,7 +54,7 @@ jobs:
 
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 7
       matrix:
         include:
           - distro: Ubuntu 22.04
@@ -64,14 +67,14 @@ jobs:
             image: geerlingguy/docker-ubuntu2404-ansible:latest
             init: /sbin/init
 
-          - distro: Debian 13
-            platform: debian13-victoriametrics
-            image: geerlingguy/docker-debian13-ansible:latest
-            init: /sbin/init
-
           - distro: Debian 12
             platform: debian12-victoriametrics
             image: geerlingguy/docker-debian12-ansible:latest
+            init: /sbin/init
+
+          - distro: Debian 13
+            platform: debian13-victoriametrics
+            image: geerlingguy/docker-debian13-ansible:latest
             init: /sbin/init
 
           - distro: Rocky Linux 8
@@ -150,3 +153,34 @@ jobs:
 
       - name: Run Molecule scenario on native ARM64
         run: molecule test
+
+  molecule-sles15sp7:
+    name: Molecule (SLES 15 SP7 / Docker)
+    needs: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install Molecule and Docker dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ansible molecule "molecule-plugins[docker]" docker
+
+      - name: Install Ansible collections
+        run: ansible-galaxy collection install -r molecule/sles15sp7/requirements.yml
+
+      - name: Show Docker environment
+        run: docker info
+
+      - name: Pull SLES Python 3.11 base image
+        run: docker pull registry.suse.com/bci/python:3.11
+      - name: Run SLES 15 SP7 Molecule scenario
+        run: molecule test --scenario-name sles15sp7

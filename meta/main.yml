@@ -24,6 +24,12 @@ galaxy_info:
       versions:
         - all
 
+    # Add this entry under galaxy_info.platforms. Do not duplicate an existing SLES entry.
+    - name: SLES
+      versions:
+        - all
+
+
   galaxy_tags:
     - victoriametrics
     - monitoring

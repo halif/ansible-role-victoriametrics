@@ -1,0 +1,3 @@
+---
+- name: Reuse the common upgrade, rollback and configuration-change tests
+  ansible.builtin.import_playbook: ../default/side_effect.yml
